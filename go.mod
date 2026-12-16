@@ -3,12 +3,12 @@ module github.com/developer-overheid-nl/ort-runner
 go 1.27.5
 
 require (
-	github.com/developer-overheid-nl/don-register-common v0.5.0
+	github.com/developer-overheid-nl/don-register-common v0.5.1
 	github.com/joho/godotenv v1.5.1
 	gopkg.in/yaml.v3 v3.0.1
-	k8s.io/api v0.37.3
-	k8s.io/apimachinery v0.37.3
-	k8s.io/client-go v0.37.3
+	k8s.io/api v0.37.4
+	k8s.io/apimachinery v0.37.4
+	k8s.io/client-go v0.37.4
 	k8s.io/utils v0.0.0-20260626114624-be93311217bd
 )
 
