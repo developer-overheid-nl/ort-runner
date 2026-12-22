@@ -8,11 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/developer-overheid-nl/ort-runner/internal/kube"
 	"github.com/developer-overheid-nl/ort-runner/internal/register"
-	batchv1 "k8s.io/api/batch/v1"
-	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
 )
 
 func TestBuildConfigMapsCreatesImmutableOwnedSnapshots(t *testing.T) {
@@ -59,7 +56,7 @@ func TestBuildIndexedJobUsesBoundedIsolatedWorkers(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec := job.Spec
-	if *spec.Completions != int32(resources.RepositoryCount) || *spec.Parallelism != 10 || *spec.CompletionMode != batchv1.IndexedCompletion {
+	if *spec.Completions != int32(resources.RepositoryCount) || *spec.Parallelism != 10 || *spec.CompletionMode != kube.IndexedCompletion {
 		t.Fatalf("incorrect indexed job: %+v", spec)
 	}
 	if *spec.BackoffLimit != 10 || *spec.BackoffLimitPerIndex != 0 || spec.MaxFailedIndexes != nil {
@@ -74,13 +71,13 @@ func TestBuildIndexedJobUsesBoundedIsolatedWorkers(t *testing.T) {
 		t.Fatalf("worker Job has its own TTL of %d seconds", *spec.TTLSecondsAfterFinished)
 	}
 	pod := spec.Template.Spec
-	if pod.RestartPolicy != corev1.RestartPolicyNever || *pod.AutomountServiceAccountToken || *pod.EnableServiceLinks {
+	if pod.RestartPolicy != kube.RestartPolicyNever || *pod.AutomountServiceAccountToken || *pod.EnableServiceLinks {
 		t.Fatal("worker Pod can restart, has an API token or receives service links")
 	}
 	// The ORT image names its user ("ort"); runAsNonRoot needs a numeric user to verify.
 	security := pod.SecurityContext
 	if !*security.RunAsNonRoot || security.RunAsUser == nil || *security.RunAsUser != 1000 || security.RunAsGroup == nil || *security.RunAsGroup != 1000 ||
-		*security.FSGroup != 1000 || security.SeccompProfile.Type != corev1.SeccompProfileTypeRuntimeDefault {
+		*security.FSGroup != 1000 || security.SeccompProfile.Type != kube.SeccompProfileTypeRuntimeDefault {
 		t.Fatalf("pod security context=%+v", pod.SecurityContext)
 	}
 	// One container without credentials: the controller delivers the result.
@@ -93,7 +90,8 @@ func TestBuildIndexedJobUsesBoundedIsolatedWorkers(t *testing.T) {
 		t.Fatalf("scan command=%v", scan.Command)
 	}
 	limits := scan.Resources.Limits
-	if limits.Memory().String() != "8Gi" || limits.Cpu().String() != "2" || limits.StorageEphemeral().String() != "30Gi" || scan.Resources.Requests.StorageEphemeral().String() != "10Gi" {
+	// Quantities are sent as configured; the API server stores "2000m" as "2".
+	if limits[kube.ResourceMemory] != "8Gi" || limits[kube.ResourceCPU] != "2000m" || limits[kube.ResourceEphemeralStorage] != "30Gi" || scan.Resources.Requests[kube.ResourceEphemeralStorage] != "10Gi" {
 		t.Fatalf("scan resources=%+v", scan.Resources)
 	}
 	scanEnv := environment(scan)
@@ -149,7 +147,7 @@ func TestBuildIndexedJobUsesBoundedIsolatedWorkers(t *testing.T) {
 	if !claim {
 		t.Fatalf("output volume is not the results claim: %+v", pod.Volumes)
 	}
-	if *scan.SecurityContext.AllowPrivilegeEscalation || !slices.Equal(scan.SecurityContext.Capabilities.Drop, []corev1.Capability{"ALL"}) ||
+	if *scan.SecurityContext.AllowPrivilegeEscalation || !slices.Equal(scan.SecurityContext.Capabilities.Drop, []kube.Capability{"ALL"}) ||
 		scan.SecurityContext.ReadOnlyRootFilesystem == nil || !*scan.SecurityContext.ReadOnlyRootFilesystem {
 		t.Fatalf("scan security context=%+v", scan.SecurityContext)
 	}
@@ -161,12 +159,12 @@ func TestBuildResourcesRejectsInvalidConfiguration(t *testing.T) {
 		name      string
 		namespace string
 		jobName   string
-		owner     metav1.OwnerReference
+		owner     kube.OwnerReference
 		mutate    func(*WorkerResources)
 	}{
 		{name: "namespace", namespace: "", jobName: "job", owner: testOwner()},
 		{name: "job name", namespace: "oss", jobName: "", owner: testOwner()},
-		{name: "owner UID", namespace: "oss", jobName: "job", owner: metav1.OwnerReference{Name: "parent"}},
+		{name: "owner UID", namespace: "oss", jobName: "job", owner: kube.OwnerReference{Name: "parent"}},
 		{name: "image", namespace: "oss", jobName: "job", owner: testOwner(), mutate: func(r *WorkerResources) { r.Image = "" }},
 		{name: "repositories", namespace: "oss", jobName: "job", owner: testOwner(), mutate: func(r *WorkerResources) { r.RepositoryCount = 0 }},
 		{name: "parallelism", namespace: "oss", jobName: "job", owner: testOwner(), mutate: func(r *WorkerResources) { r.Settings.Parallelism = 101 }},
@@ -192,9 +190,9 @@ func TestBuildResourcesRejectsInvalidConfiguration(t *testing.T) {
 	}
 }
 
-func testOwner() metav1.OwnerReference {
+func testOwner() kube.OwnerReference {
 	controller := true
-	return metav1.OwnerReference{APIVersion: "batch/v1", Kind: "Job", Name: "controller-123", UID: types.UID("12345678-1234-1234-1234-123456789abc"), Controller: &controller}
+	return kube.OwnerReference{APIVersion: "batch/v1", Kind: "Job", Name: "controller-123", UID: kube.UID("12345678-1234-1234-1234-123456789abc"), Controller: &controller}
 }
 
 func testSettings() WorkerSettings {
@@ -231,8 +229,8 @@ func testWorkerResources(t *testing.T) WorkerResources {
 	}
 }
 
-func environment(container corev1.Container) map[string]corev1.EnvVar {
-	result := map[string]corev1.EnvVar{}
+func environment(container kube.Container) map[string]kube.EnvVar {
+	result := map[string]kube.EnvVar{}
 	for _, variable := range container.Env {
 		result[variable.Name] = variable
 	}
@@ -242,7 +240,7 @@ func environment(container corev1.Container) map[string]corev1.EnvVar {
 func TestWorkerJobNameLeavesRoomForPodHostnames(t *testing.T) {
 	// Indexed Job Pods use "<job>-<index>" as hostname, which must be a DNS label.
 	controller := true
-	owner := metav1.OwnerReference{APIVersion: "batch/v1", Kind: "Job", Name: "don-oss-ort-runner-manual-spawn-muwnn2k9-fqbp7", UID: types.UID("12345678-1234-1234-1234-123456789abc"), Controller: &controller}
+	owner := kube.OwnerReference{APIVersion: "batch/v1", Kind: "Job", Name: "don-oss-ort-runner-manual-spawn-muwnn2k9-fqbp7", UID: kube.UID("12345678-1234-1234-1234-123456789abc"), Controller: &controller}
 	hostname := fmt.Sprintf("%s-%d", workerJobName(owner, 0), math.MaxInt32)
 	if len(hostname) > 63 {
 		t.Fatalf("hostname %q has %d characters", hostname, len(hostname))

@@ -15,14 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/developer-overheid-nl/ort-runner/internal/kube"
 	"github.com/developer-overheid-nl/ort-runner/internal/register"
-	batchv1 "k8s.io/api/batch/v1"
-	corev1 "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/util/wait"
-	"k8s.io/client-go/kubernetes"
-	"k8s.io/utils/ptr"
 )
 
 // A ConfigMap holds at most 1 MiB; 700 KiB per chunk leaves room for metadata.
@@ -69,7 +63,7 @@ type FailureReporter interface {
 // RunController runs the batch in one or more Indexed Job rounds and waits until
 // every repository has completed or failed. A restarted controller resumes the
 // rounds that an earlier attempt of the same controller Job created.
-func RunController(ctx context.Context, client kubernetes.Interface, cfg ControllerConfig) (BatchSummary, error) {
+func RunController(ctx context.Context, client kube.Interface, cfg ControllerConfig) (BatchSummary, error) {
 	if client == nil {
 		return BatchSummary{}, fmt.Errorf("Kubernetes client is required")
 	}
@@ -86,7 +80,7 @@ func RunController(ctx context.Context, client kubernetes.Interface, cfg Control
 	if err := cfg.Settings.Validate(); err != nil {
 		return BatchSummary{}, err
 	}
-	pod, err := client.CoreV1().Pods(cfg.Namespace).Get(ctx, cfg.PodName, metav1.GetOptions{})
+	pod, err := client.GetPod(ctx, cfg.Namespace, cfg.PodName)
 	if err != nil {
 		return BatchSummary{}, fmt.Errorf("read controller Pod: %w", err)
 	}
@@ -179,7 +173,7 @@ func RunController(ctx context.Context, client kubernetes.Interface, cfg Control
 			"failed", len(outcome.failed), "unfinished", len(outcome.unfinished), "reason", outcome.reason)
 
 		progressed := len(outcome.completed) > 0 || len(outcome.failed) > 0
-		retry := outcome.reason == batchv1.JobReasonBackoffLimitExceeded && progressed &&
+		retry := outcome.reason == kube.JobReasonBackoffLimitExceeded && progressed &&
 			time.Until(batchEnd) >= time.Minute
 		if len(outcome.unfinished) == 0 || !retry {
 			failed = append(failed, outcome.unfinished...)
@@ -208,14 +202,14 @@ func RunController(ctx context.Context, client kubernetes.Interface, cfg Control
 }
 
 type batch struct {
-	client kubernetes.Interface
+	client kube.Interface
 	cfg    ControllerConfig
-	owner  metav1.OwnerReference
+	owner  kube.OwnerReference
 }
 
 // runRound creates or adopts the ConfigMaps and worker Job of one round and
 // waits until that Job finishes.
-func (b batch) runRound(ctx context.Context, resources WorkerResources) (*batchv1.Job, error) {
+func (b batch) runRound(ctx context.Context, resources WorkerResources) (*kube.Job, error) {
 	configMaps, err := BuildConfigMaps(b.owner, b.cfg.Namespace, resources)
 	if err != nil {
 		return nil, err
@@ -232,7 +226,7 @@ func (b batch) runRound(ctx context.Context, resources WorkerResources) (*batchv
 	if err != nil {
 		return nil, err
 	}
-	if _, err := b.client.BatchV1().Jobs(desired.Namespace).Get(ctx, desired.Name, metav1.GetOptions{}); apierrors.IsNotFound(err) {
+	if _, err := b.client.GetJob(ctx, desired.Namespace, desired.Name); kube.IsNotFound(err) {
 		// A later round only exists once this round finished. Recreating this
 		// round would rescan everything in it, so refuse instead.
 		later, err := storedManifestChunks(ctx, b.client, b.cfg.Namespace, b.owner, resources.Round+1)
@@ -258,22 +252,22 @@ func (b batch) runRound(ctx context.Context, resources WorkerResources) (*batchv
 // stay behind until the controller Job is removed, which can take days. Why a
 // Pod failed is gone once it is deleted, so that is logged first. Errors are
 // only logged: the Pods are still removed together with the controller Job.
-func (b batch) removeRoundPods(ctx context.Context, job *batchv1.Job) {
-	pods, err := b.client.CoreV1().Pods(job.Namespace).List(ctx, metav1.ListOptions{LabelSelector: batchv1.JobNameLabel + "=" + job.Name})
+func (b batch) removeRoundPods(ctx context.Context, job *kube.Job) {
+	pods, err := b.client.ListPods(ctx, job.Namespace, kube.JobNameLabel+"="+job.Name)
 	if err != nil {
 		slog.Warn("Listing worker Pods failed; they are removed with the controller Job", "job", job.Name, "error", err)
 		return
 	}
 	for _, pod := range pods.Items {
-		if !metav1.IsControlledBy(&pod, job) {
+		if !kube.IsControlledBy(pod.ObjectMeta, job.ObjectMeta) {
 			continue
 		}
-		if pod.Status.Phase == corev1.PodFailed {
+		if pod.Status.Phase == kube.PodFailed {
 			slog.Warn("Worker Pod failed", "job", job.Name, "pod", pod.Name,
-				"index", pod.Annotations[batchv1.JobCompletionIndexAnnotation], "reason", podFailureReason(pod), "message", pod.Status.Message)
+				"index", pod.Annotations[kube.JobCompletionIndexAnnotation], "reason", podFailureReason(pod), "message", pod.Status.Message)
 		}
-		err := b.client.CoreV1().Pods(pod.Namespace).Delete(ctx, pod.Name, metav1.DeleteOptions{})
-		if err != nil && !apierrors.IsNotFound(err) {
+		err := b.client.DeletePod(ctx, pod.Namespace, pod.Name)
+		if err != nil && !kube.IsNotFound(err) {
 			slog.Warn("Deleting worker Pod failed; it is removed with the controller Job", "pod", pod.Name, "error", err)
 		}
 	}
@@ -281,7 +275,7 @@ func (b batch) removeRoundPods(ctx context.Context, job *batchv1.Job) {
 
 // podFailureReason names why a Pod failed: an eviction sets the Pod reason, an
 // OOM kill the reason of the terminated container.
-func podFailureReason(pod corev1.Pod) string {
+func podFailureReason(pod kube.Pod) string {
 	if pod.Status.Reason != "" {
 		return pod.Status.Reason
 	}
@@ -327,9 +321,9 @@ func (b batch) roundManifest(ctx context.Context, round int, repositories func()
 	return manifest, chunks, nil
 }
 
-func storedManifestChunks(ctx context.Context, client kubernetes.Interface, namespace string, owner metav1.OwnerReference, round int) ([]Chunk, error) {
-	first, err := client.CoreV1().ConfigMaps(namespace).Get(ctx, manifestConfigMapName(owner, round, 0), metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
+func storedManifestChunks(ctx context.Context, client kube.Interface, namespace string, owner kube.OwnerReference, round int) ([]Chunk, error) {
+	first, err := client.GetConfigMap(ctx, namespace, manifestConfigMapName(owner, round, 0))
+	if kube.IsNotFound(err) {
 		return nil, nil
 	}
 	if err != nil {
@@ -343,7 +337,7 @@ func storedManifestChunks(ctx context.Context, client kubernetes.Interface, name
 	for index := range count {
 		configMap := first
 		if index > 0 {
-			configMap, err = client.CoreV1().ConfigMaps(namespace).Get(ctx, manifestConfigMapName(owner, round, index), metav1.GetOptions{})
+			configMap, err = client.GetConfigMap(ctx, namespace, manifestConfigMapName(owner, round, index))
 			if err != nil {
 				return nil, fmt.Errorf("read stored manifest chunk %d: %w", index, err)
 			}
@@ -397,33 +391,33 @@ func ParseIndexes(value string, total int) ([]int, error) {
 
 // inspectControllerPod returns the controlling Job of the controller Pod, the
 // image of the controller container and the claim it mounts at resultsMountPath.
-func inspectControllerPod(pod *corev1.Pod, containerName, resultsMountPath string) (metav1.OwnerReference, string, string, error) {
-	var owners []metav1.OwnerReference
+func inspectControllerPod(pod *kube.Pod, containerName, resultsMountPath string) (kube.OwnerReference, string, string, error) {
+	var owners []kube.OwnerReference
 	for _, owner := range pod.OwnerReferences {
 		if owner.Controller != nil && *owner.Controller && owner.Kind == "Job" && owner.UID != "" {
 			owners = append(owners, owner)
 		}
 	}
 	if len(owners) != 1 {
-		return metav1.OwnerReference{}, "", "", fmt.Errorf("controller Pod must have exactly one controlling Job owner")
+		return kube.OwnerReference{}, "", "", fmt.Errorf("controller Pod must have exactly one controlling Job owner")
 	}
 	for _, container := range pod.Spec.Containers {
 		if container.Name != containerName {
 			continue
 		}
 		if container.Image == "" {
-			return metav1.OwnerReference{}, "", "", fmt.Errorf("controller image is empty")
+			return kube.OwnerReference{}, "", "", fmt.Errorf("controller image is empty")
 		}
 		claim, err := mountedClaim(pod, container, resultsMountPath)
 		if err != nil {
-			return metav1.OwnerReference{}, "", "", err
+			return kube.OwnerReference{}, "", "", err
 		}
 		return owners[0], container.Image, claim, nil
 	}
-	return metav1.OwnerReference{}, "", "", fmt.Errorf("controller container %q not found", containerName)
+	return kube.OwnerReference{}, "", "", fmt.Errorf("controller container %q not found", containerName)
 }
 
-func mountedClaim(pod *corev1.Pod, container corev1.Container, mountPath string) (string, error) {
+func mountedClaim(pod *kube.Pod, container kube.Container, mountPath string) (string, error) {
 	for _, mount := range container.VolumeMounts {
 		if filepath.Clean(mount.MountPath) != filepath.Clean(mountPath) {
 			continue
@@ -468,10 +462,10 @@ func readOptional(configDir, name string) ([]byte, error) {
 
 // Existing batch resources are never updated: a difference means another
 // snapshot, so the controller fails instead of mixing two batches.
-func createOrVerifyConfigMap(ctx context.Context, client kubernetes.Interface, desired *corev1.ConfigMap) error {
-	existing, err := client.CoreV1().ConfigMaps(desired.Namespace).Get(ctx, desired.Name, metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
-		_, err = client.CoreV1().ConfigMaps(desired.Namespace).Create(ctx, desired, metav1.CreateOptions{})
+func createOrVerifyConfigMap(ctx context.Context, client kube.Interface, desired *kube.ConfigMap) error {
+	existing, err := client.GetConfigMap(ctx, desired.Namespace, desired.Name)
+	if kube.IsNotFound(err) {
+		_, err = client.CreateConfigMap(ctx, desired)
 		return err
 	}
 	if err != nil {
@@ -485,10 +479,10 @@ func createOrVerifyConfigMap(ctx context.Context, client kubernetes.Interface, d
 	return nil
 }
 
-func createOrVerifyJob(ctx context.Context, client kubernetes.Interface, desired *batchv1.Job) error {
-	existing, err := client.BatchV1().Jobs(desired.Namespace).Get(ctx, desired.Name, metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
-		_, err = client.BatchV1().Jobs(desired.Namespace).Create(ctx, desired, metav1.CreateOptions{})
+func createOrVerifyJob(ctx context.Context, client kube.Interface, desired *kube.Job) error {
+	existing, err := client.GetJob(ctx, desired.Namespace, desired.Name)
+	if kube.IsNotFound(err) {
+		_, err = client.CreateJob(ctx, desired)
 		return err
 	}
 	if err != nil {
@@ -500,8 +494,8 @@ func createOrVerifyJob(ctx context.Context, client kubernetes.Interface, desired
 	return nil
 }
 
-func sameOwner(owners []metav1.OwnerReference, desired metav1.OwnerReference) bool {
-	return slices.ContainsFunc(owners, func(owner metav1.OwnerReference) bool {
+func sameOwner(owners []kube.OwnerReference, desired kube.OwnerReference) bool {
+	return slices.ContainsFunc(owners, func(owner kube.OwnerReference) bool {
 		return owner.UID == desired.UID && owner.Name == desired.Name && owner.Kind == desired.Kind && owner.Controller != nil && *owner.Controller
 	})
 }
@@ -520,29 +514,33 @@ var jobPollInterval = 30 * time.Second
 
 // waitForTerminalJob polls the Job until it finishes. Transient API errors are
 // logged and retried; a removed Job stops the controller.
-func waitForTerminalJob(ctx context.Context, client kubernetes.Interface, namespace, name string) (*batchv1.Job, error) {
-	var terminal *batchv1.Job
-	err := wait.PollUntilContextCancel(ctx, jobPollInterval, true, func(ctx context.Context) (bool, error) {
-		job, err := client.BatchV1().Jobs(namespace).Get(ctx, name, metav1.GetOptions{})
-		if apierrors.IsNotFound(err) {
-			return false, fmt.Errorf("worker Job %s was removed while running", name)
+func waitForTerminalJob(ctx context.Context, client kube.Interface, namespace, name string) (*kube.Job, error) {
+	ticker := time.NewTicker(jobPollInterval)
+	defer ticker.Stop()
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
-		if err != nil {
+		job, err := client.GetJob(ctx, namespace, name)
+		switch {
+		case kube.IsNotFound(err):
+			return nil, fmt.Errorf("worker Job %s was removed while running", name)
+		case err != nil:
 			slog.Warn("Reading worker Job failed; retrying", "job", name, "error", err)
-			return false, nil
+		case jobTerminal(job):
+			return job, nil
 		}
-		if jobTerminal(job) {
-			terminal = job
-			return true, nil
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-ticker.C:
 		}
-		return false, nil
-	})
-	return terminal, err
+	}
 }
 
-func jobTerminal(job *batchv1.Job) bool {
-	return slices.ContainsFunc(job.Status.Conditions, func(condition batchv1.JobCondition) bool {
-		return condition.Status == corev1.ConditionTrue && (condition.Type == batchv1.JobComplete || condition.Type == batchv1.JobFailed)
+func jobTerminal(job *kube.Job) bool {
+	return slices.ContainsFunc(job.Status.Conditions, func(condition kube.JobCondition) bool {
+		return condition.Status == kube.ConditionTrue && (condition.Type == kube.JobComplete || condition.Type == kube.JobFailed)
 	})
 }
 
@@ -556,13 +554,13 @@ type outcome struct {
 // roundOutcome splits the repositories of a finished round into completed,
 // failed (their Pod failed) and unfinished (never ran, or stopped because the
 // round ended early).
-func roundOutcome(job *batchv1.Job, manifest Manifest) (outcome, error) {
+func roundOutcome(job *kube.Job, manifest Manifest) (outcome, error) {
 	total := len(manifest.Repositories)
 	completed, err := ParseIndexes(job.Status.CompletedIndexes, total)
 	if err != nil {
 		return outcome{}, fmt.Errorf("parse completed indexes: %w", err)
 	}
-	failed, err := ParseIndexes(ptr.Deref(job.Status.FailedIndexes, ""), total)
+	failed, err := ParseIndexes(deref(job.Status.FailedIndexes, ""), total)
 	if err != nil {
 		return outcome{}, fmt.Errorf("parse failed indexes: %w", err)
 	}
@@ -584,7 +582,7 @@ func roundOutcome(job *batchv1.Job, manifest Manifest) (outcome, error) {
 		}
 	}
 	for _, condition := range job.Status.Conditions {
-		if condition.Type == batchv1.JobFailed && condition.Status == corev1.ConditionTrue {
+		if condition.Type == kube.JobFailed && condition.Status == kube.ConditionTrue {
 			result.reason = condition.Reason
 		}
 	}

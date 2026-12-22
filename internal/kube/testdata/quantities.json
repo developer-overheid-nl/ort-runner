@@ -1,0 +1,271 @@
+{
+  "": null,
+  "+": {
+    "sign": 0
+  },
+  "+-1": null,
+  "+.5": {
+    "sign": 1
+  },
+  "+1": {
+    "canonical": "+1",
+    "sign": 1
+  },
+  "-": {
+    "sign": 0
+  },
+  "--1": null,
+  "-1": {
+    "canonical": "-1",
+    "sign": -1
+  },
+  ".": {
+    "sign": 0
+  },
+  ".5": {
+    "canonical": "500m",
+    "sign": 1
+  },
+  "0": {
+    "canonical": "0",
+    "sign": 0
+  },
+  "0.0000000001": {
+    "canonical": "1n",
+    "sign": 1
+  },
+  "0.1": {
+    "canonical": "100m",
+    "sign": 1
+  },
+  "0.5": {
+    "canonical": "500m",
+    "sign": 1
+  },
+  "0.5Gi": {
+    "canonical": "512Mi",
+    "sign": 1
+  },
+  "00": {
+    "sign": 0
+  },
+  "1 Gi": null,
+  "1.": {
+    "canonical": "1.",
+    "sign": 1
+  },
+  "1.1Ki": {
+    "canonical": "1126400m",
+    "sign": 1
+  },
+  "1.2.3": null,
+  "1.23456789123m": {
+    "canonical": "1234568n",
+    "sign": 1
+  },
+  "1.25e3": {
+    "canonical": "1250",
+    "sign": 1
+  },
+  "1.5Gi": {
+    "canonical": "1536Mi",
+    "sign": 1
+  },
+  "1000000u": {
+    "canonical": "1",
+    "sign": 1
+  },
+  "1000Mi": {
+    "canonical": "1000Mi",
+    "sign": 1
+  },
+  "1000k": {
+    "canonical": "1M",
+    "sign": 1
+  },
+  "1000u": {
+    "canonical": "1m",
+    "sign": 1
+  },
+  "100k": {
+    "canonical": "100k",
+    "sign": 1
+  },
+  "1023": {
+    "canonical": "1023",
+    "sign": 1
+  },
+  "1024": {
+    "canonical": "1024",
+    "sign": 1
+  },
+  "1024Mi": {
+    "canonical": "1Gi",
+    "sign": 1
+  },
+  "10G": {
+    "canonical": "10G",
+    "sign": 1
+  },
+  "10Gi": {
+    "canonical": "10Gi",
+    "sign": 1
+  },
+  "12.5m": {
+    "canonical": "12500u",
+    "sign": 1
+  },
+  "123456789": {
+    "canonical": "123456789",
+    "sign": 1
+  },
+  "123Mi": {
+    "canonical": "123Mi",
+    "sign": 1
+  },
+  "128974848": {
+    "canonical": "128974848",
+    "sign": 1
+  },
+  "129M": {
+    "canonical": "129M",
+    "sign": 1
+  },
+  "129e6": {
+    "canonical": "129e6",
+    "sign": 1
+  },
+  "1500m": {
+    "canonical": "1500m",
+    "sign": 1
+  },
+  "1536Mi": {
+    "canonical": "1536Mi",
+    "sign": 1
+  },
+  "1E": {
+    "sign": 1
+  },
+  "1E6": {
+    "canonical": "1E6",
+    "sign": 1
+  },
+  "1Ei": {
+    "canonical": "1Ei",
+    "sign": 1
+  },
+  "1Gb": null,
+  "1Ki": {
+    "canonical": "1Ki",
+    "sign": 1
+  },
+  "1Kii": null,
+  "1Pi": {
+    "canonical": "1Pi",
+    "sign": 1
+  },
+  "1Ti": {
+    "canonical": "1Ti",
+    "sign": 1
+  },
+  "1e": null,
+  "1e+": null,
+  "1e+3": {
+    "sign": 1
+  },
+  "1e-": null,
+  "1e-3": {
+    "canonical": "1e-3",
+    "sign": 1
+  },
+  "1e3": {
+    "canonical": "1e3",
+    "sign": 1
+  },
+  "1e3.5": null,
+  "1ee3": null,
+  "1gi": null,
+  "1n": {
+    "canonical": "1n",
+    "sign": 1
+  },
+  "1u": {
+    "canonical": "1u",
+    "sign": 1
+  },
+  "2": {
+    "canonical": "2",
+    "sign": 1
+  },
+  "20000Mi": {
+    "canonical": "20000Mi",
+    "sign": 1
+  },
+  "2000m": {
+    "canonical": "2",
+    "sign": 1
+  },
+  "200m": {
+    "canonical": "200m",
+    "sign": 1
+  },
+  "2048Ki": {
+    "canonical": "2Mi",
+    "sign": 1
+  },
+  "20Gi": {
+    "canonical": "20Gi",
+    "sign": 1
+  },
+  "2Ei": {
+    "canonical": "2Ei",
+    "sign": 1
+  },
+  "3000000000m": {
+    "canonical": "3M",
+    "sign": 1
+  },
+  "30Gi": {
+    "canonical": "30Gi",
+    "sign": 1
+  },
+  "4Gi": {
+    "canonical": "4Gi",
+    "sign": 1
+  },
+  "5.0": {
+    "canonical": "5",
+    "sign": 1
+  },
+  "512Ki": {
+    "canonical": "512Ki",
+    "sign": 1
+  },
+  "6Gi": {
+    "canonical": "6Gi",
+    "sign": 1
+  },
+  "8Gi": {
+    "canonical": "8Gi",
+    "sign": 1
+  },
+  "9223372036854775807": {
+    "canonical": "9223372036854775807",
+    "sign": 1
+  },
+  "9223372036854775808": {
+    "canonical": "9223372036854775808",
+    "sign": 1
+  },
+  "999999999999999999999": {
+    "canonical": "999999999999999999999",
+    "sign": 1
+  },
+  "Gi": {
+    "sign": 0
+  },
+  "e3": {
+    "sign": 0
+  },
+  "many": null
+}

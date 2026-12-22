@@ -9,14 +9,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/developer-overheid-nl/ort-runner/internal/kube"
 	"github.com/developer-overheid-nl/ort-runner/internal/orchestration"
 	"github.com/developer-overheid-nl/ort-runner/internal/register"
 	"github.com/developer-overheid-nl/ort-runner/internal/runner"
 	"github.com/developer-overheid-nl/ort-runner/internal/worker"
-	k8sversion "k8s.io/apimachinery/pkg/version"
-	"k8s.io/client-go/discovery"
-	"k8s.io/client-go/kubernetes"
-	"k8s.io/client-go/rest"
 )
 
 // Kubernetes 1.33 is the first release with stable backoffLimitPerIndex.
@@ -45,7 +42,7 @@ func executeController(ctx context.Context, args []string, stdout, stderr io.Wri
 		run.FailureReporter = failedIndexReporter{endpoint: run.ResultsURL, client: register.Client{HTTP: httpClient}}
 	}
 
-	client, serverVersion, err := controllerDependencies()
+	client, serverVersion, err := controllerDependencies(ctx)
 	if err != nil {
 		fmt.Fprintf(stderr, "Configure Kubernetes client: %v\n", err)
 		return 1
@@ -65,27 +62,23 @@ func executeController(ctx context.Context, args []string, stdout, stderr io.Wri
 	return 0
 }
 
-func newControllerDependencies() (kubernetes.Interface, *k8sversion.Info, error) {
-	config, err := rest.InClusterConfig()
+func newControllerDependencies(ctx context.Context) (kube.Interface, *kube.VersionInfo, error) {
+	config, err := kube.InClusterConfig("ort-runner/" + version)
 	if err != nil {
 		return nil, nil, err
 	}
-	discoveryClient, err := discovery.NewDiscoveryClientForConfig(config)
+	client, err := kube.New(config)
 	if err != nil {
 		return nil, nil, err
 	}
-	serverVersion, err := discoveryClient.ServerVersion()
-	if err != nil {
-		return nil, nil, err
-	}
-	client, err := kubernetes.NewForConfig(config)
+	serverVersion, err := client.ServerVersion(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 	return client, serverVersion, nil
 }
 
-func requireSupportedKubernetes(info *k8sversion.Info) error {
+func requireSupportedKubernetes(info *kube.VersionInfo) error {
 	if info == nil {
 		return fmt.Errorf("Kubernetes server version is unavailable; version 1.%d or newer is required", minimumKubernetesMinor)
 	}
