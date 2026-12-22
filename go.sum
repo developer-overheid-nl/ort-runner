@@ -1,5 +1,5 @@
-github.com/developer-overheid-nl/don-register-common v0.5.1 h1:4gxT+Zbyf+t98RfNd1PJQOwUNHGjtNn4DnCtMYTTZ2U=
-github.com/developer-overheid-nl/don-register-common v0.5.1/go.mod h1:KHYNMWp7AKeNr8ihC7c6OK0ZU7GPtdvJmLb4sMETWYI=
+github.com/developer-overheid-nl/don-register-common v0.5.2-0.20261222125957-c5fb5d784d4c h1:ier6VPtGDkwvQu2Ek9MEurymEW2ipF2jz/gcBESzyPA=
+github.com/developer-overheid-nl/don-register-common v0.5.2-0.20261222125957-c5fb5d784d4c/go.mod h1:B4fQFkiIaPNR1Wuj/jsEon87/+YprPRHmxhBf01Dl+k=
 github.com/joho/godotenv v1.5.1 h1:7eLL/+HRGLY0ldzfGMeQkb7vMd0as4CfYvUVzLqw0N0=
 github.com/joho/godotenv v1.5.1/go.mod h1:f4LDr5Voq0i2e/R5DDNOoa2zzDfwtkZa6DnEwAbqwq4=
 go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
