@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	commonauth "github.com/developer-overheid-nl/don-register-common/auth"
-	commonenv "github.com/developer-overheid-nl/don-register-common/env"
+	commonauth "github.com/developer-overheid-nl/don-register-common/v2/auth"
+	commonenv "github.com/developer-overheid-nl/don-register-common/v2/env"
 	"github.com/developer-overheid-nl/ort-runner/internal/orchestration"
 	"github.com/developer-overheid-nl/ort-runner/internal/register"
 	"github.com/developer-overheid-nl/ort-runner/internal/runner"

@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	commonauth "github.com/developer-overheid-nl/don-register-common/auth"
+	commonauth "github.com/developer-overheid-nl/don-register-common/v2/auth"
 	"github.com/developer-overheid-nl/ort-runner/internal/register"
 	"github.com/developer-overheid-nl/ort-runner/internal/runner"
 )
