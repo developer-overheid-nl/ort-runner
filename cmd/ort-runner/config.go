@@ -4,16 +4,15 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
-	commonauth "github.com/developer-overheid-nl/don-register-common/auth"
+	commonauth "github.com/developer-overheid-nl/don-register-common/v2/auth"
+	commonenv "github.com/developer-overheid-nl/don-register-common/v2/env"
 	"github.com/developer-overheid-nl/ort-runner/internal/orchestration"
 	"github.com/developer-overheid-nl/ort-runner/internal/register"
 	"github.com/developer-overheid-nl/ort-runner/internal/runner"
 	"github.com/developer-overheid-nl/ort-runner/internal/worker"
-	"github.com/joho/godotenv"
 )
 
 // localEnvFile is loaded for local runs. Variables that are already set, such as
@@ -26,10 +25,7 @@ func loadLocalEnv() error {
 	if _, err := os.Stat(localEnvFile); err != nil {
 		return nil
 	}
-	if err := godotenv.Load(localEnvFile); err != nil {
-		return fmt.Errorf("load %s: %w", localEnvFile, err)
-	}
-	return nil
+	return commonenv.Load(localEnvFile)
 }
 
 // env reads environment variables and collects every problem, so a
@@ -39,10 +35,7 @@ type env struct {
 }
 
 func (e *env) string(name, fallback string) string {
-	if value := os.Getenv(name); value != "" {
-		return value
-	}
-	return fallback
+	return commonenv.String(name, fallback)
 }
 
 func (e *env) required(name string) string {
@@ -54,11 +47,7 @@ func (e *env) required(name string) string {
 }
 
 func (e *env) duration(name string, fallback time.Duration) time.Duration {
-	value := os.Getenv(name)
-	if value == "" {
-		return fallback
-	}
-	parsed, err := time.ParseDuration(value)
+	parsed, err := commonenv.Duration(name, fallback)
 	if err != nil || parsed <= 0 {
 		e.errs = append(e.errs, fmt.Errorf("%s must be a positive duration", name))
 	}
@@ -66,11 +55,7 @@ func (e *env) duration(name string, fallback time.Duration) time.Duration {
 }
 
 func (e *env) int(name string, fallback int) int {
-	value := os.Getenv(name)
-	if value == "" {
-		return fallback
-	}
-	parsed, err := strconv.Atoi(value)
+	parsed, err := commonenv.Int(name, fallback)
 	if err != nil {
 		e.errs = append(e.errs, fmt.Errorf("%s must be an integer", name))
 	}

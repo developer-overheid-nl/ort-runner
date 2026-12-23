@@ -1,0 +1,3 @@
+kind: Security
+body: 'Minder dependencies: de controller praat met de Kubernetes-API via een eigen dunne REST-client in plaats van `k8s.io/client-go` (112 naar 16 modules in de modulegraaf), YAML via `go.yaml.in/yaml/v3` in plaats van `gopkg.in/yaml.v3`, en `.env.local` en env-variabelen via `don-register-common/v2/env` in plaats van `godotenv`. Met don-register-common v2 is ook `golang.org/x/net` geen dependency meer (daarmee is GO-2026-7051 niet meer van toepassing). De RBAC-rechten blijven gelijk.'
+time: 2026-12-22T14:00:00+01:00

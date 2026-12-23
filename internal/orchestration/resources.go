@@ -10,11 +10,7 @@ import (
 	"strings"
 	"time"
 
-	batchv1 "k8s.io/api/batch/v1"
-	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/resource"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
+	"github.com/developer-overheid-nl/ort-runner/internal/kube"
 )
 
 const (
@@ -89,7 +85,7 @@ type WorkerSettings struct {
 }
 
 type workerQuantities struct {
-	requests, limits corev1.ResourceList
+	requests, limits kube.ResourceList
 }
 
 func (settings WorkerSettings) Validate() error {
@@ -104,26 +100,26 @@ func (settings WorkerSettings) quantities() (workerQuantities, error) {
 	if settings.Deadline <= 0 || settings.RepositoryTimeout <= 0 {
 		return workerQuantities{}, fmt.Errorf("batch deadline and repository timeout must be positive")
 	}
-	parse := func(name, value string) (resource.Quantity, error) {
-		quantity, err := resource.ParseQuantity(value)
+	parse := func(name, value string) (kube.Quantity, error) {
+		quantity, err := kube.ParseQuantity(value)
 		if err != nil || quantity.Sign() <= 0 {
-			return resource.Quantity{}, fmt.Errorf("invalid worker %s %q", name, value)
+			return "", fmt.Errorf("invalid worker %s %q", name, value)
 		}
 		return quantity, nil
 	}
-	result := workerQuantities{requests: corev1.ResourceList{}, limits: corev1.ResourceList{}}
+	result := workerQuantities{requests: kube.ResourceList{}, limits: kube.ResourceList{}}
 	for _, field := range []struct {
-		list  corev1.ResourceList
-		name  corev1.ResourceName
+		list  kube.ResourceList
+		name  kube.ResourceName
 		label string
 		value string
 	}{
-		{result.requests, corev1.ResourceCPU, "CPU request", settings.CPURequest},
-		{result.limits, corev1.ResourceCPU, "CPU limit", settings.CPULimit},
-		{result.requests, corev1.ResourceMemory, "memory request", settings.MemoryRequest},
-		{result.limits, corev1.ResourceMemory, "memory limit", settings.MemoryLimit},
-		{result.requests, corev1.ResourceEphemeralStorage, "ephemeral storage request", settings.EphemeralStorageRequest},
-		{result.limits, corev1.ResourceEphemeralStorage, "ephemeral storage limit", settings.EphemeralStorageLimit},
+		{result.requests, kube.ResourceCPU, "CPU request", settings.CPURequest},
+		{result.limits, kube.ResourceCPU, "CPU limit", settings.CPULimit},
+		{result.requests, kube.ResourceMemory, "memory request", settings.MemoryRequest},
+		{result.limits, kube.ResourceMemory, "memory limit", settings.MemoryLimit},
+		{result.requests, kube.ResourceEphemeralStorage, "ephemeral storage request", settings.EphemeralStorageRequest},
+		{result.limits, kube.ResourceEphemeralStorage, "ephemeral storage limit", settings.EphemeralStorageLimit},
 	} {
 		quantity, err := parse(field.label, field.value)
 		if err != nil {
@@ -134,7 +130,7 @@ func (settings WorkerSettings) quantities() (workerQuantities, error) {
 	return result, nil
 }
 
-func BuildConfigMaps(owner metav1.OwnerReference, namespace string, resources WorkerResources) ([]*corev1.ConfigMap, error) {
+func BuildConfigMaps(owner kube.OwnerReference, namespace string, resources WorkerResources) ([]*kube.ConfigMap, error) {
 	if err := validateResources(owner, namespace, resources); err != nil {
 		return nil, err
 	}
@@ -146,22 +142,22 @@ func BuildConfigMaps(owner metav1.OwnerReference, namespace string, resources Wo
 	if len(resources.ORTConfig) > 0 {
 		rulesData[ortConfigFile] = string(resources.ORTConfig)
 	}
-	maps := []*corev1.ConfigMap{{
-		ObjectMeta: metav1.ObjectMeta{
+	maps := []*kube.ConfigMap{{
+		ObjectMeta: kube.ObjectMeta{
 			Name:            rulesConfigMapName(owner),
 			Namespace:       namespace,
-			OwnerReferences: []metav1.OwnerReference{owner},
+			OwnerReferences: []kube.OwnerReference{owner},
 			Labels:          resourceLabels("rules", digest(slices.Concat(resources.Rules, resources.RulesManifest, resources.ORTConfig))),
 		},
 		Immutable: &immutable,
 		Data:      rulesData,
 	}}
 	for _, chunk := range resources.ManifestChunks {
-		maps = append(maps, &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{
+		maps = append(maps, &kube.ConfigMap{
+			ObjectMeta: kube.ObjectMeta{
 				Name:            manifestConfigMapName(owner, resources.Round, chunk.Index),
 				Namespace:       namespace,
-				OwnerReferences: []metav1.OwnerReference{owner},
+				OwnerReferences: []kube.OwnerReference{owner},
 				Labels:          resourceLabels("manifest", chunk.Digest),
 				Annotations: map[string]string{
 					chunkCountAnnotation: fmt.Sprint(chunk.Count),
@@ -177,7 +173,7 @@ func BuildConfigMaps(owner metav1.OwnerReference, namespace string, resources Wo
 // BuildIndexedJob creates one Pod per repository. The Pod runs the scan without
 // any credentials and writes the result to its own directory on the shared
 // results volume; the controller delivers it.
-func BuildIndexedJob(owner metav1.OwnerReference, namespace, name string, resources WorkerResources) (*batchv1.Job, error) {
+func BuildIndexedJob(owner kube.OwnerReference, namespace, name string, resources WorkerResources) (*kube.Job, error) {
 	if name == "" {
 		return nil, fmt.Errorf("job name is required")
 	}
@@ -195,24 +191,24 @@ func BuildIndexedJob(owner metav1.OwnerReference, namespace, name string, resour
 		return nil, err
 	}
 
-	rulesItems := []corev1.KeyToPath{{Key: rulesFile, Path: rulesFile}}
+	rulesItems := []kube.KeyToPath{{Key: rulesFile, Path: rulesFile}}
 	if len(resources.RulesManifest) > 0 {
-		rulesItems = append(rulesItems, corev1.KeyToPath{Key: rulesManifestFile, Path: rulesManifestFile})
+		rulesItems = append(rulesItems, kube.KeyToPath{Key: rulesManifestFile, Path: rulesManifestFile})
 	}
 	if len(resources.ORTConfig) > 0 {
-		rulesItems = append(rulesItems, corev1.KeyToPath{Key: ortConfigFile, Path: ortConfigFile})
+		rulesItems = append(rulesItems, kube.KeyToPath{Key: ortConfigFile, Path: ortConfigFile})
 	}
-	manifestSources := make([]corev1.VolumeProjection, 0, len(resources.ManifestChunks))
+	manifestSources := make([]kube.VolumeProjection, 0, len(resources.ManifestChunks))
 	for _, chunk := range resources.ManifestChunks {
 		manifestSources = append(manifestSources, configMapProjection(manifestConfigMapName(owner, resources.Round, chunk.Index),
-			corev1.KeyToPath{Key: manifestChunkKey, Path: fmt.Sprintf("chunk-%04d-%s.json", chunk.Index, chunk.Digest)}))
+			kube.KeyToPath{Key: manifestChunkKey, Path: fmt.Sprintf("chunk-%04d-%s.json", chunk.Index, chunk.Digest)}))
 	}
 
-	scan := corev1.Container{
+	scan := kube.Container{
 		Name:    scanContainerName,
 		Image:   resources.Image,
 		Command: []string{"ort-runner", "worker"},
-		Env: []corev1.EnvVar{
+		Env: []kube.EnvVar{
 			{Name: "ORT_BATCH_ID", Value: resources.BatchID},
 			{Name: "ORT_OUTPUT_DIR", Value: "/output"},
 			{Name: "ORT_RESULTS_PREFIX", Value: resources.ResultsPrefix},
@@ -221,9 +217,9 @@ func BuildIndexedJob(owner metav1.OwnerReference, namespace, name string, resour
 			{Name: "ORT_OPTS", Value: ortJavaOptions},
 			{Name: "ORT_REPOSITORY_TIMEOUT", Value: resources.Settings.RepositoryTimeout.String()},
 		},
-		Resources:       corev1.ResourceRequirements{Requests: quantities.requests, Limits: quantities.limits},
+		Resources:       kube.ResourceRequirements{Requests: quantities.requests, Limits: quantities.limits},
 		SecurityContext: restrictedContainer(),
-		VolumeMounts: []corev1.VolumeMount{
+		VolumeMounts: []kube.VolumeMount{
 			{Name: rulesVolumeName, MountPath: "/config", ReadOnly: true},
 			{Name: manifestVolumeName, MountPath: "/manifest", ReadOnly: true},
 			{Name: gradleVolumeName, MountPath: "/home/ort/.gradle/gradle.properties", SubPath: "gradle.properties", ReadOnly: true},
@@ -247,37 +243,37 @@ func BuildIndexedJob(owner metav1.OwnerReference, namespace, name string, resour
 	}
 	completions := int32(resources.RepositoryCount)
 	parallelism := resources.Settings.Parallelism
-	completionMode := batchv1.IndexedCompletion
+	completionMode := kube.IndexedCompletion
 	retries := int32(retriesPerRepository)
 	deadline := int64(resources.RoundDeadline / time.Second)
-	job := &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace, OwnerReferences: []metav1.OwnerReference{owner}, Labels: labels},
-		Spec: batchv1.JobSpec{
+	job := &kube.Job{
+		ObjectMeta: kube.ObjectMeta{Name: name, Namespace: namespace, OwnerReferences: []kube.OwnerReference{owner}, Labels: labels},
+		Spec: kube.JobSpec{
 			Completions:           &completions,
 			Parallelism:           &parallelism,
 			CompletionMode:        &completionMode,
-			BackoffLimit:          ptr.To(int32(jobBackoffLimit)),
+			BackoffLimit:          ptrTo(int32(jobBackoffLimit)),
 			BackoffLimitPerIndex:  &retries,
 			ActiveDeadlineSeconds: &deadline,
-			Template: corev1.PodTemplateSpec{
-				ObjectMeta: metav1.ObjectMeta{Labels: labels},
-				Spec: corev1.PodSpec{
-					AutomountServiceAccountToken: ptr.To(false),
-					EnableServiceLinks:           ptr.To(false),
-					RestartPolicy:                corev1.RestartPolicyNever,
-					SecurityContext: &corev1.PodSecurityContext{
-						RunAsNonRoot:   ptr.To(true),
-						RunAsUser:      ptr.To(int64(ortUser)),
-						RunAsGroup:     ptr.To(int64(ortUser)),
-						FSGroup:        ptr.To(int64(ortUser)),
-						SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
+			Template: kube.PodTemplateSpec{
+				ObjectMeta: kube.ObjectMeta{Labels: labels},
+				Spec: kube.PodSpec{
+					AutomountServiceAccountToken: ptrTo(false),
+					EnableServiceLinks:           ptrTo(false),
+					RestartPolicy:                kube.RestartPolicyNever,
+					SecurityContext: &kube.PodSecurityContext{
+						RunAsNonRoot:   ptrTo(true),
+						RunAsUser:      ptrTo(int64(ortUser)),
+						RunAsGroup:     ptrTo(int64(ortUser)),
+						FSGroup:        ptrTo(int64(ortUser)),
+						SeccompProfile: &kube.SeccompProfile{Type: kube.SeccompProfileTypeRuntimeDefault},
 					},
-					Containers: []corev1.Container{scan},
-					Volumes: []corev1.Volume{
+					Containers: []kube.Container{scan},
+					Volumes: []kube.Volume{
 						projectedVolume(rulesVolumeName, configMapProjection(rulesConfigMapName(owner), rulesItems...)),
 						projectedVolume(manifestVolumeName, manifestSources...),
-						projectedVolume(gradleVolumeName, configMapProjection(rulesConfigMapName(owner), corev1.KeyToPath{Key: "gradle.properties", Path: "gradle.properties"})),
-						{Name: outputVolumeName, VolumeSource: corev1.VolumeSource{PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: resources.ResultsClaim}}},
+						projectedVolume(gradleVolumeName, configMapProjection(rulesConfigMapName(owner), kube.KeyToPath{Key: "gradle.properties", Path: "gradle.properties"})),
+						{Name: outputVolumeName, VolumeSource: kube.VolumeSource{PersistentVolumeClaim: &kube.PersistentVolumeClaimVolumeSource{ClaimName: resources.ResultsClaim}}},
 						emptyDirVolume(tmpVolumeName),
 						emptyDirVolume(varTmpVolumeName),
 						emptyDirVolume(homeVolumeName),
@@ -291,7 +287,7 @@ func BuildIndexedJob(owner metav1.OwnerReference, namespace, name string, resour
 	return job, nil
 }
 
-func validateResources(owner metav1.OwnerReference, namespace string, resources WorkerResources) error {
+func validateResources(owner kube.OwnerReference, namespace string, resources WorkerResources) error {
 	if namespace == "" {
 		return fmt.Errorf("namespace is required")
 	}
@@ -322,26 +318,26 @@ func validateResultsPrefix(prefix string) error {
 	return nil
 }
 
-func restrictedContainer() *corev1.SecurityContext {
-	return &corev1.SecurityContext{
-		AllowPrivilegeEscalation: ptr.To(false),
-		Capabilities:             &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
-		ReadOnlyRootFilesystem:   ptr.To(true),
+func restrictedContainer() *kube.SecurityContext {
+	return &kube.SecurityContext{
+		AllowPrivilegeEscalation: ptrTo(false),
+		Capabilities:             &kube.Capabilities{Drop: []kube.Capability{"ALL"}},
+		ReadOnlyRootFilesystem:   ptrTo(true),
 	}
 }
 
 // emptyDir volumes count towards the ephemeral-storage limit of the Pod, just
 // like the writable container layer did.
-func emptyDirVolume(name string) corev1.Volume {
-	return corev1.Volume{Name: name, VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}}
+func emptyDirVolume(name string) kube.Volume {
+	return kube.Volume{Name: name, VolumeSource: kube.VolumeSource{EmptyDir: &kube.EmptyDirVolumeSource{}}}
 }
 
-func configMapProjection(name string, items ...corev1.KeyToPath) corev1.VolumeProjection {
-	return corev1.VolumeProjection{ConfigMap: &corev1.ConfigMapProjection{LocalObjectReference: corev1.LocalObjectReference{Name: name}, Items: items}}
+func configMapProjection(name string, items ...kube.KeyToPath) kube.VolumeProjection {
+	return kube.VolumeProjection{ConfigMap: &kube.ConfigMapProjection{LocalObjectReference: kube.LocalObjectReference{Name: name}, Items: items}}
 }
 
-func projectedVolume(name string, sources ...corev1.VolumeProjection) corev1.Volume {
-	return corev1.Volume{Name: name, VolumeSource: corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{Sources: sources}}}
+func projectedVolume(name string, sources ...kube.VolumeProjection) kube.Volume {
+	return kube.Volume{Name: name, VolumeSource: kube.VolumeSource{Projected: &kube.ProjectedVolumeSource{Sources: sources}}}
 }
 
 const (
@@ -351,21 +347,21 @@ const (
 	workerJobNameLength = dnsLabelLength - len("-") - 10
 )
 
-func rulesConfigMapName(owner metav1.OwnerReference) string {
+func rulesConfigMapName(owner kube.OwnerReference) string {
 	return resourceName(owner, "rules", dnsLabelLength)
 }
 
-func manifestConfigMapName(owner metav1.OwnerReference, round, index int) string {
+func manifestConfigMapName(owner kube.OwnerReference, round, index int) string {
 	return resourceName(owner, fmt.Sprintf("r%d-manifest-%04d", round, index), dnsLabelLength)
 }
 
-func workerJobName(owner metav1.OwnerReference, round int) string {
+func workerJobName(owner kube.OwnerReference, round int) string {
 	return resourceName(owner, fmt.Sprintf("r%d-workers", round), workerJobNameLength)
 }
 
 // resourceName derives a stable DNS-1123 name of at most maxLength characters
 // from the controller Job, so a restarted controller finds its own resources.
-func resourceName(owner metav1.OwnerReference, purpose string, maxLength int) string {
+func resourceName(owner kube.OwnerReference, purpose string, maxLength int) string {
 	sum := sha256.Sum256([]byte(string(owner.UID) + "\x00" + purpose))
 	prefix := strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
@@ -402,12 +398,20 @@ func safeLabel(value string) string {
 // controller can recognise its own Job without comparing fields the API
 // server or an admission policy may default. The deadline is left out: a
 // restart computes the time left in the batch anew.
-func jobSpecHash(spec batchv1.JobSpec) string {
-	spec = *spec.DeepCopy()
+func jobSpecHash(spec kube.JobSpec) string {
 	spec.ActiveDeadlineSeconds = nil
 	data, err := json.Marshal(spec)
 	if err != nil {
 		panic(fmt.Sprintf("marshal Job spec: %v", err))
 	}
 	return digest(data)
+}
+
+func ptrTo[T any](value T) *T { return &value }
+
+func deref[T any](value *T, fallback T) T {
+	if value == nil {
+		return fallback
+	}
+	return *value
 }

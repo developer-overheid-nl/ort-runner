@@ -6,16 +6,15 @@ import (
 	"strings"
 	"testing"
 
-	k8sversion "k8s.io/apimachinery/pkg/version"
-	"k8s.io/client-go/kubernetes"
-	"k8s.io/client-go/kubernetes/fake"
+	"github.com/developer-overheid-nl/ort-runner/internal/kube"
 )
 
 func TestControllerCommandRejectsKubernetesBefore133(t *testing.T) {
 	setValidControllerEnv(t)
 	original := controllerDependencies
-	controllerDependencies = func() (kubernetes.Interface, *k8sversion.Info, error) {
-		return fake.NewSimpleClientset(), &k8sversion.Info{Major: "1", Minor: "32", GitVersion: "v1.32.9"}, nil
+	controllerDependencies = func(context.Context) (kube.Interface, *kube.VersionInfo, error) {
+		// The version check comes before any API call, so no client is needed.
+		return nil, &kube.VersionInfo{Major: "1", Minor: "32", GitVersion: "v1.32.9"}, nil
 	}
 	defer func() { controllerDependencies = original }()
 	var output bytes.Buffer
@@ -26,13 +25,13 @@ func TestControllerCommandRejectsKubernetesBefore133(t *testing.T) {
 
 func TestControllerVersionValidation(t *testing.T) {
 	for _, tc := range []struct {
-		version *k8sversion.Info
+		version *kube.VersionInfo
 		valid   bool
 	}{
-		{version: &k8sversion.Info{Major: "1", Minor: "33+", GitVersion: "v1.33.0"}, valid: true},
-		{version: &k8sversion.Info{Major: "1", Minor: "35", GitVersion: "v1.35.1"}, valid: true},
-		{version: &k8sversion.Info{Major: "1", Minor: "32", GitVersion: "v1.32.9"}, valid: false},
-		{version: &k8sversion.Info{Major: "2", Minor: "0", GitVersion: "v2.0.0"}, valid: false},
+		{version: &kube.VersionInfo{Major: "1", Minor: "33+", GitVersion: "v1.33.0"}, valid: true},
+		{version: &kube.VersionInfo{Major: "1", Minor: "35", GitVersion: "v1.35.1"}, valid: true},
+		{version: &kube.VersionInfo{Major: "1", Minor: "32", GitVersion: "v1.32.9"}, valid: false},
+		{version: &kube.VersionInfo{Major: "2", Minor: "0", GitVersion: "v2.0.0"}, valid: false},
 	} {
 		if err := requireSupportedKubernetes(tc.version); (err == nil) != tc.valid {
 			t.Fatalf("version=%+v valid=%t err=%v", tc.version, tc.valid, err)
