@@ -414,14 +414,15 @@ func TestVerifiesTheServerWithTheClusterCA(t *testing.T) {
 
 func TestQuantitiesParseLikeApimachinery(t *testing.T) {
 	// testdata/quantities.json holds what resource.ParseQuantity of
-	// k8s.io/apimachinery v0.37.4 returned: null for an error, else the
-	// canonical form and the sign.
+	// k8s.io/apimachinery v0.37.4 returned: null for an error, else String()
+	// (the form client-go sends) and the sign.
 	data, err := os.ReadFile(filepath.Join("testdata", "quantities.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var table map[string]*struct {
-		Sign int `json:"sign"`
+		Canonical string `json:"canonical"`
+		Sign      int    `json:"sign"`
 	}
 	if err := json.Unmarshal(data, &table); err != nil {
 		t.Fatal(err)
@@ -438,8 +439,8 @@ func TestQuantitiesParseLikeApimachinery(t *testing.T) {
 			t.Errorf("%q rejected: %v", input, err)
 			continue
 		}
-		if quantity.Sign() != want.Sign || quantity.String() != input {
-			t.Errorf("%q: sign=%d want %d", input, quantity.Sign(), want.Sign)
+		if quantity.String() != want.Canonical || quantity.Sign() != want.Sign || Quantity(input).Sign() != want.Sign {
+			t.Errorf("%q: got %q sign=%d, want %q sign=%d", input, quantity, quantity.Sign(), want.Canonical, want.Sign)
 		}
 	}
 	if Quantity("many").Sign() != 0 {

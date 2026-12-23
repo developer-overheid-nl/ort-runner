@@ -20,8 +20,8 @@ import (
 // testdata/golden-*.json are the request bodies client-go v0.37.4 (with
 // ContentType application/json) sent to create the ConfigMaps and Job built
 // from testWorkerResources ("a") and goldenVariant ("b"); goldenHashes are the
-// spec hashes it computed. client-go sent quantities in canonical form, so the
-// comparison below uses canonical quantities: then every byte matches.
+// spec hashes it computed. client-go sent quantities in canonical form;
+// ParseQuantity does the same, so the settings are used as written.
 var goldenHashes = map[string]string{
 	"a": "37944f4b73c194f4922a1ab11e674ed1ba6027d34a4dc24d16e12e53ac8dcafb",
 	"b": "52b02bb2be913274f17c9f22572854a7c5b8c2bcf8292d230173de53aa14d4fa",
@@ -54,17 +54,6 @@ func goldenVariant(t *testing.T) WorkerResources {
 	}
 }
 
-// canonical replaces quantities by the form the API server stores.
-func canonical(settings WorkerSettings) WorkerSettings {
-	forms := map[string]string{"2000m": "2", "0.5": "500m", "1.5Gi": "1536Mi"}
-	for _, field := range []*string{&settings.CPURequest, &settings.CPULimit, &settings.MemoryRequest, &settings.MemoryLimit, &settings.EphemeralStorageRequest, &settings.EphemeralStorageLimit} {
-		if form, ok := forms[*field]; ok {
-			*field = form
-		}
-	}
-	return settings
-}
-
 func TestRequestBodiesMatchClientGo(t *testing.T) {
 	var mu sync.Mutex
 	var bodies [][]byte
@@ -83,7 +72,6 @@ func TestRequestBodiesMatchClientGo(t *testing.T) {
 	}
 	for name, resources := range map[string]WorkerResources{"a": testWorkerResources(t), "b": goldenVariant(t)} {
 		t.Run(name, func(t *testing.T) {
-			resources.Settings = canonical(resources.Settings)
 			owner := testOwner()
 			maps, err := BuildConfigMaps(owner, "oss", resources)
 			if err != nil {

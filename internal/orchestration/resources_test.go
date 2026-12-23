@@ -90,8 +90,8 @@ func TestBuildIndexedJobUsesBoundedIsolatedWorkers(t *testing.T) {
 		t.Fatalf("scan command=%v", scan.Command)
 	}
 	limits := scan.Resources.Limits
-	// Quantities are sent as configured; the API server stores "2000m" as "2".
-	if limits[kube.ResourceMemory] != "8Gi" || limits[kube.ResourceCPU] != "2000m" || limits[kube.ResourceEphemeralStorage] != "30Gi" || scan.Resources.Requests[kube.ResourceEphemeralStorage] != "10Gi" {
+	// Quantities are sent in canonical form, like client-go: "2000m" is "2".
+	if limits[kube.ResourceMemory] != "8Gi" || limits[kube.ResourceCPU] != "2" || limits[kube.ResourceEphemeralStorage] != "30Gi" || scan.Resources.Requests[kube.ResourceEphemeralStorage] != "10Gi" {
 		t.Fatalf("scan resources=%+v", scan.Resources)
 	}
 	scanEnv := environment(scan)
