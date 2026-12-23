@@ -1,5 +1,5 @@
-github.com/developer-overheid-nl/don-register-common/v2 v2.0.0-20261223124132-9dca2ca4843c h1:j447SrAI7lWud8uPDx8bz21dzVXTevjsRemLe02Kiq4=
-github.com/developer-overheid-nl/don-register-common/v2 v2.0.0-20261223124132-9dca2ca4843c/go.mod h1:rB1r3odIOdPm+nKBb3lBRu7M7rGEGFWofYdXs7FfkYs=
+github.com/developer-overheid-nl/don-register-common/v2 v2.0.0-20261223185750-f66525f34fca h1:yg1vcZZhOTxboiBOUUNGb8+nfxO8/+ov6ejg8HAya9k=
+github.com/developer-overheid-nl/don-register-common/v2 v2.0.0-20261223185750-f66525f34fca/go.mod h1:KfQ+UkZ8xCdojM+QY72a6USJcWCNqWRImUcC1LKSpzo=
 go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
 go.yaml.in/yaml/v3 v3.0.6/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
 golang.org/x/oauth2 v0.38.0 h1:uW7XQbcu1eoiQS7uMJvLOjPMl04bTbmY1VeRPxvbspI=
